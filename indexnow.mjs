@@ -4,6 +4,8 @@
 //   node indexnow.mjs preparar   → antes de subir: compara cada página con la publicada y deja la lista de las que cambiaron
 //   node indexnow.mjs enviar     → después de publicar: manda esa lista
 // Para no molestar al buscador: una página se avisa como mucho una vez cada 24 horas, aunque cambie más veces (el orden por visitas cambia seguido).
+// «preparar» también pone en el sitemap la fecha del último cambio de cada página (<lastmod>), para que Google revise primero lo que cambió.
+// La fecha (m) y la huella con que se fechó (hm) viven en el mismo indexnow.json; solo se mueve cuando la página cambia de verdad.
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
@@ -20,15 +22,22 @@ if (modo === 'preparar') {
   if (process.env.INDEXNOW_ANTES) antes = JSON.parse(readFileSync(process.env.INDEXNOW_ANTES, 'utf8'));
   else try { const r = await fetch(SITIO + ESTADO + '?t=' + Date.now(), { signal: AbortSignal.timeout(10000) }); if (r.ok) antes = await r.json(); else if (r.status === 404) antes = {}; } catch (e) { console.log('No se pudo leer el estado anterior:', String(e)); }
   const ahora = Date.now(), nuevo = {}, lista = [];
+  const hoy = new Date(ahora - 6 * 3600 * 1000).toISOString().slice(0, 10);          // fecha de Honduras (UTC-6)
   for (const ruta of rutas) {
     const f = join(SALIDA, ruta, ruta.endsWith('/') ? 'index.html' : ''); if (!existsSync(f)) continue;
     const h = createHash('sha256').update(readFileSync(f)).digest('hex').slice(0, 16), a = antes && antes[ruta];
     if (!antes) { nuevo[ruta] = a || { h, e: 0 }; continue; }
-    if (a && a.h === h) { nuevo[ruta] = a; continue; }                                  // igual que la publicada
-    if (a && ahora - (a.e || 0) < ESPERA) { nuevo[ruta] = a; continue; }                // cambió, pero ya se avisó hace poco: queda para la próxima
-    nuevo[ruta] = { h, e: ahora }; lista.push(SITIO + ruta);
+    const fecha = { m: a && a.hm === h && a.m ? a.m : hoy, hm: h };                   // fecha del último cambio real
+    if (a && a.h === h) { nuevo[ruta] = { ...a, ...fecha }; continue; }                // igual que la publicada
+    if (a && ahora - (a.e || 0) < ESPERA) { nuevo[ruta] = { ...a, ...fecha }; continue; } // cambió, pero ya se avisó hace poco: queda para la próxima
+    nuevo[ruta] = { h, e: ahora, ...fecha }; lista.push(SITIO + ruta);
   }
   writeFileSync(join(SALIDA, ESTADO.slice(1)), JSON.stringify(nuevo));
+  // Fechas en el sitemap (solo si se pudo leer el estado anterior; si no, sale sin fechas como antes)
+  if (antes) writeFileSync(join(SALIDA, 'sitemap.xml'), mapa.replace(/<url><loc>([^<]+)<\/loc><\/url>/g, (x, loc) => {
+    const r = loc.replace(/&amp;/g, '&'), m = r.indexOf(SITIO + '/') === 0 && nuevo[r.slice(SITIO.length)] && nuevo[r.slice(SITIO.length)].m;
+    return m ? `<url><loc>${loc}</loc><lastmod>${m}</lastmod></url>` : x;
+  }));
   writeFileSync(LISTA, JSON.stringify(lista));
   console.log('IndexNow: ' + rutas.length + ' páginas, ' + lista.length + ' por avisar' + (antes ? '' : ' (sin estado anterior: no se avisa nada)'));
 } else if (modo === 'enviar') {
