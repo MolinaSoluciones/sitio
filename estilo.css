@@ -243,3 +243,21 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;background:url(/fondo.
 .nota-h{margin:8px 0 0;font-size:13px;color:var(--gris)}
 .pasos h3{font-size:17px}
 @media (max-width:640px){.bajar .btn{width:100%}.hoja .m-oc{display:none}.hoja table{white-space:normal}}
+
+/* Programas (catálogo de Molina Soluciones Digitales) */
+.prgs{display:grid;gap:16px;margin-top:16px}
+.prg{display:grid;grid-template-columns:minmax(0,340px) 1fr;gap:22px;background:#fff;border:1px solid var(--linea);border-radius:16px;padding:16px;align-items:center}
+.prg .img{background:var(--rosa);border-radius:12px;padding:14px;display:flex;justify-content:center;align-items:center;min-height:100%}
+.prg .img img{height:auto}
+.prg .img.cel img{max-height:320px;width:auto;border-radius:16px;box-shadow:0 6px 18px rgba(107,20,55,.12)}
+.prg .img.pc img{width:100%;border-radius:8px;box-shadow:0 6px 18px rgba(107,20,55,.12)}
+.prg .para{margin:0;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--magenta)}
+.prg h2{font-family:'Playfair Display',serif;font-size:26px;color:var(--vino);margin-top:4px}
+.prg .nuevo{font-family:Inter,system-ui,sans-serif;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;background:var(--oro);color:var(--tinta);border-radius:999px;padding:3px 10px;vertical-align:middle}
+.prg .txt>p{margin:8px 0 0;color:var(--tinta)}
+.prg ul{margin:10px 0 0;padding-left:18px;columns:2;column-gap:24px;font-size:14px;color:var(--gris)}
+.prg li{margin:3px 0;break-inside:avoid}
+.prg .dos{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.prg-medida{margin-top:16px}.prg-medida p:last-child{margin-top:12px}
+.otros-prg{margin-top:24px;font-size:15px}
+@media (max-width:700px){.prg{grid-template-columns:1fr}.prg ul{columns:1}.prg .dos .btn{flex:1 1 200px}}

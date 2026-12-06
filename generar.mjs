@@ -182,7 +182,7 @@ ${ld ? jsonld(ld) : ''}${ruta === '/' ? jsonld(MARCA_LD) : ''}
 <main>
 ${cuerpo}
 </main>
-<footer class="pie">${marca ? `<p>Molina Soluciones Digitales · San Pedro Sula, Honduras</p><p><a href="/tiendas/">Tiendas Catrachas</a> · <a href="/para-tu-negocio/">Para tu negocio</a> · <a href="${WA}" rel="noopener">WhatsApp</a></p>` : `<p>Cada tienda es responsable de sus productos, precios y entregas.</p><p><a href="/tiendas/">Tiendas Catrachas</a> · <a href="/para-tu-negocio/">Para tu negocio</a> · <a href="/">Molina Soluciones Digitales</a></p>`}</footer>
+<footer class="pie">${marca ? `<p>Molina Soluciones Digitales · San Pedro Sula, Honduras</p><p><a href="/tiendas/">Tiendas Catrachas</a> · <a href="/para-tu-negocio/">Para tu negocio</a> · <a href="/programas/">Programas</a> · <a href="${WA}" rel="noopener">WhatsApp</a></p>` : `<p>Cada tienda es responsable de sus productos, precios y entregas.</p><p><a href="/tiendas/">Tiendas Catrachas</a> · <a href="/para-tu-negocio/">Para tu negocio</a> · <a href="/">Molina Soluciones Digitales</a></p>`}</footer>
 ${modulo || sinEsquina ? '' : '<a class="esquina" href="/aparecer/">¿Ya tienes tienda? Aparece aquí</a>'}
 ${medir ? `<script>window.tcPagina = ${JSON.stringify(String(medir).slice(0, 30))};</script>` : ''}
 <script src="/medir.js" defer></script>
@@ -816,8 +816,42 @@ ${invita('¿Y si se llenara sola?', 'Con Gestión de Negocio VM cada venta actua
 <h2 class="tit">Lo que trae para todos</h2><div class="todos">${COMUN.map(([n, d]) => `<div class="pto"><h3>${esc(n)}</h3><p>${esc(d)}</p></div>`).join('')}</div>
 <h2 class="tit">Guías</h2><div class="negocios">${GUIAS.map(g => `<a class="neg" href="/guias/${g.s}/"><h3>${esc(g.t)}</h3><p>${esc(g.d)}</p></a>`).join('')}</div>
 ${PL_LISTAS.length ? `<h2 class="tit">Plantillas gratis</h2>${plTarjetas()}` : ''}
+<p class="otros-prg">¿Buscas facturación SAR, un sistema para salón, eventos o auditoría interna? <a href="/programas/">Mira todos nuestros programas</a></p>
 ${invita('Empieza hoy', 'Crea tu cuenta, elige tu tipo de negocio y prueba el programa 7 días.')}</section>` }));
   urls.push('/para-tu-negocio/');
+
+  // Catálogo de todos los programas de Molina Soluciones Digitales (antes en josevic504-bot.github.io, que ahora redirige aquí)
+  const waTxt = t => WA + '?text=' + encodeURIComponent(t);
+  const PROGRAMAS = [
+    { n: 'Gestión de Negocio VM', para: 'Tiendas, pulperías, restaurantes, boutiques y más de 20 tipos de negocio', img: ['tienda-inicio', 480, 935, 'cel'],
+      d: 'Ventas, inventario, caja y cuentas por cobrar desde tu celular, con tu tienda en línea para aparecer en Tiendas Catrachas.',
+      f: ['Ventas, inventario y clientes', 'Compras, gastos y cierre de caja', 'Ventas al crédito y abonos', 'Tienda en línea (Plus)', 'Facturación SAR opcional', 'Se adapta a tu tipo de negocio'],
+      b: [['Probar gratis 7 días', prob], ['Ver por tipo de negocio', '/para-tu-negocio/', 1]] },
+    { n: 'SarFact-VM', para: 'Facturación SAR para negocios con varios cajeros', img: ['programas-sarfact', 800, 506, 'pc'], nuevo: 1,
+      d: 'Facturación con los requisitos del SAR (CAI, rangos autorizados, RTN, ISV y retenciones): cada factura con su correlativo, sin saltos ni repetidos, y respaldo en la nube.',
+      f: ['Correlativo seguro entre usuarios', 'Roles: facturador, auditor y administrador', 'Apertura de caja con PIN y arqueo', 'Inventario, cuentas por cobrar y por pagar, y bancos'],
+      b: [['Entrar a SarFact-VM', 'https://sarfact.molinasoluciones.com/'], ['Pedir prueba gratis', waTxt('Hola, quiero probar SarFact-VM'), 1]] },
+    { n: 'Salón VM', para: 'Salones de belleza, barberías y spa', img: ['programas-salon', 360, 779, 'cel'],
+      d: 'Agenda, clientas y ventas del salón en un sistema elegante. Lo que ve tu clienta (citas, recordatorios, comprobantes) llega por WhatsApp.',
+      f: ['Citas y agenda diaria', 'Servicios y tratamientos', 'Venta de productos e inventario', 'Cumpleaños de clientas del mes', 'Reservas en línea', 'Varios usuarios por salón'],
+      b: [['Probar demo', 'https://josevic504-bot.github.io/salonlicencias/'], ['Pedir información', waTxt('Hola, me interesa el sistema para salón'), 1]] },
+    { n: 'Eventos VM', para: 'Bodas, cumpleaños y graduaciones', img: ['programas-eventos', 360, 779, 'cel'],
+      d: 'Control de negocios de eventos: el calendario, lo que te deben, lo que debes a proveedores y cotizaciones listas para enviar.',
+      f: ['Calendario de eventos', 'Cotizaciones elegantes', 'Recibos y estados de cuenta', 'Cuentas por cobrar y por pagar', 'Banco, caja y gastos del mes', 'Maestro de ceremonia (Plus)'],
+      b: [['Probar demo', 'https://josevic504-bot.github.io/eventos/'], ['Pedir información', waTxt('Hola, me interesa Eventos VM'), 1]] },
+    { n: 'Audit Core', para: 'Empresas con tiendas, sucursales o departamentos', img: ['programas-auditcore', 800, 506, 'pc'],
+      d: 'Auditoría interna desde el plan anual de visitas hasta el informe ejecutivo, con todos los auditores trabajando en la misma base.',
+      f: ['Plan anual y calendario de visitas', 'Evaluación en campo con fotos de evidencia', 'Hallazgos y seguimiento de planes de acción', 'Portal de respuesta para cada centro', 'Matriz de riesgos', 'Actas, informes y dashboard ejecutivo'],
+      b: [['Conocer Audit Core', 'https://auditcore.pages.dev'], ['Pedir una demostración', waTxt('Hola, me interesa Audit Core'), 1]] },
+  ];
+  const prgTarjeta = x => `<article class="prg"><div class="img ${x.img[3]}"><img src="/pantallas/${x.img[0]}.webp" width="${x.img[1]}" height="${x.img[2]}" alt="${esc(x.n)}" loading="lazy"></div>
+<div class="txt"><p class="para">${esc(x.para)}</p><h2>${esc(x.n)}${x.nuevo ? ' <span class="nuevo">Nuevo</span>' : ''}</h2><p>${esc(x.d)}</p><ul>${x.f.map(t => `<li>${esc(t)}</li>`).join('')}</ul>
+<p class="dos">${x.b.map(([t, h, l]) => `<a class="btn${l ? ' linea' : ''}" href="${esc(h)}"${/^https?:/.test(h) ? ' rel="noopener"' : ''}>${esc(t)}</a>`).join(' ')}</p></div></article>`;
+  poner('/programas/', pagina({ ruta: '/programas/', marca: true, modulo: true, medir: 'tc-programas', title: 'Programas para negocios en Honduras · Molina Soluciones Digitales', desc: 'Programas en línea para negocios de Honduras: ventas e inventario, facturación SAR, salones de belleza, eventos y auditoría interna. Funcionan en el celular y la computadora.',
+    cuerpo: `<section class="hero"><h1>Programas que ordenan tu negocio</h1><p>Sistemas en línea para ventas, facturación, citas, eventos y auditoría interna. Funcionan en el celular y en la computadora, y tus datos quedan guardados en la nube.</p><p class="dos"><a class="btn oro" href="${waTxt('Hola, quiero información de los programas de Molina Soluciones Digitales')}" rel="noopener">Escríbenos por WhatsApp</a></p></section>
+<section class="cont">${migas([['Para tu negocio', '/para-tu-negocio/'], ['Programas']])}<div class="prgs">${PROGRAMAS.map(prgTarjeta).join('\n')}</div>
+<div class="pto dest prg-medida"><h3>¿Ninguno se ajusta a tu negocio?</h3><p>Diseñamos un programa a tu medida: con los módulos que necesitas, usuarios con sus propios permisos, reportes en Excel y tu nombre y logo en el sistema.</p><p><a class="btn oro" href="${waTxt('Hola, quiero cotizar un programa personalizado')}" rel="noopener">Cotizar mi programa</a></p></div></section>` }));
+  urls.push('/programas/');
 
   // Tiendas que no usan el programa: por ahora solo dejan sus datos y Vic las contacta (L 150 al mes)
   poner('/aparecer/', pagina({ ruta: '/aparecer/', sinEsquina: true, medir: 'tc-aparecer', title: 'Aparece en Tiendas Catrachas con tu tienda · L 150 al mes', desc: '¿Ya tienes tu tienda en línea, tu página o tu catálogo? Aparece en Tiendas Catrachas por L 150 al mes. Déjanos tus datos y te contactamos en 48 horas.',
