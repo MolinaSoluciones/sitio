@@ -22,11 +22,16 @@
     set(ss, 'mv_src', o); return o;
   }
   var ORIGEN = origen();
+  // Robots: buscadores (Google, Bing…), vistas previas de enlaces y navegadores automáticos no son personas.
+  // Tampoco se cuenta un navegador que no deja guardar el número: cada página saldría como una «persona» nueva.
+  var ROBOT = /bot[\/;-]|\bbot\b|crawl|spider|slurp|headless|lighthouse|pagespeed|inspectiontool|preview|externalhit|facebookcatalog|whatsapp\/\d|telegram|discord|semrush|ahrefs|petal|yandex|baidu|bytespider|gptbot|claude|perplexity|python|curl|wget|node-fetch|axios|playwright|puppeteer|selenium|phantom/i;
+  var esRobot = !!(navigator.webdriver || ROBOT.test(navigator.userAgent || '') || !L);
+  if (!esRobot) { try { L.setItem('mv_prueba', '1'); L.removeItem('mv_prueba'); } catch (e) { esRobot = true; } }
   function vid() { var v = get(L, 'mv_vid'); if (!v) { v = Date.now().toString(36) + Math.random().toString(36).slice(2, 10); set(L, 'mv_vid', v); } return v; }
   var slug = function (t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''); };
   function manda(p) {
     try {
-      p = String(p || '').slice(0, 30); if (!p || get(L, 'mv_yo')) return;
+      p = String(p || '').slice(0, 30); if (!p || (esRobot && !window.__tcPrueba) || get(L, 'mv_yo')) return;
       if ((/^(localhost|127\.|192\.168\.)/.test(location.hostname) || location.protocol === 'file:') && !window.__tcPrueba) return;
       var k = 'mv_t_' + p, ult = Number(get(L, k) || 0); if (Date.now() - ult < 30 * 60000) return; // la misma página cuenta una vez cada 30 minutos por navegador
       set(L, k, String(Date.now()));
