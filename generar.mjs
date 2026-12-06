@@ -96,14 +96,16 @@ const linkTienda = (t, extra) => TIENDA_URL + '?tienda=' + encodeURIComponent(t.
 async function leerTiendas() {
   const i = process.argv.indexOf('--muestra');
   if (i > 0) return JSON.parse(readFileSync(process.argv[i + 1], 'utf8'));
-  const r = await fetch(SB + '/rest/v1/rpc/directorio_tiendas', { method: 'POST', headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Content-Type': 'application/json' }, body: '{}' });
+  // directorio_tiendas2 trae además lo que Vic marca en el Panel (destacada y productos ocultos) y ya no trae las tiendas ocultas; si no existe, se usa la anterior
+  const rpc = fn => fetch(SB + '/rest/v1/rpc/' + fn, { method: 'POST', headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Content-Type': 'application/json' }, body: '{}' });
+  let r = await rpc('directorio_tiendas2'); if (r.status === 404) r = await rpc('directorio_tiendas');
   if (!r.ok) throw new Error('No se pudo leer la lista de tiendas: ' + r.status + ' ' + (await r.text()).slice(0, 200));
   const lista = await r.json(), out = []; let fallas = 0;
   for (const x of lista) {
     try {
       const q = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'tiendaInfo', data: { negocio: x.id } }) });
       const j = await q.json();
-      if (j && j.ok && j.data && j.data.negocio && j.data.negocio.dir) out.push({ id: x.id, visitas: num(x.visitas), info: j.data });
+      if (j && j.ok && j.data && j.data.negocio && j.data.negocio.dir) out.push({ id: x.id, visitas: num(x.visitas), destacada: !!x.destacada, ocultos: String(x.ocultos || '').split(',').filter(Boolean), info: j.data });
       // «ok: false» solo es normal cuando la tienda está cerrada o el enlace ya no existe; cualquier otro error es una falla del servidor
       else if (!j || !j.ok) { const er = String((j && j.error) || 'sin respuesta'); if (!/^TIENDA_CERRADA\||Este enlace de tienda no es válido/.test(er)) { fallas++; console.error('Tienda ' + x.id + ' con error del servidor: ' + er.slice(0, 120)); } }
     } catch (e) { fallas++; console.error('Tienda ' + x.id + ' omitida: ' + e.message); }
@@ -125,19 +127,20 @@ function preparar(crudas) {
     // Ciudad: siempre con la misma forma («SAN PEDRO SULA» y «san pedro sula» son la misma); si no tiene letras («...») cuenta como sin ciudad
     let ciudad = titulo(String(n.dir.ciudad || '').toLowerCase()); if (!slug(ciudad)) ciudad = 'Honduras'; // sin ciudad escrita (negocios nuevos): aparece como «Honduras» hasta que la escriba
     return {
-      id: String(c.id), visitas: c.visitas, slug: s, nombre: bonito(txt(n.nombre, 80)) || 'Tienda', mayoreo: /\bmayor(eo|ista|istas)?\b/i.test([n.nombre, n.dir.frase, n.eslogan, n.sobre].join(' ')), giros: gs.length ? gs : ['otro'], giroN: txt(n.giro, 60),
+      id: String(c.id), visitas: c.visitas, destacada: !!c.destacada, slug: s, nombre: bonito(txt(n.nombre, 80)) || 'Tienda', mayoreo: /\bmayor(eo|ista|istas)?\b/i.test([n.nombre, n.dir.frase, n.eslogan, n.sobre].join(' ')), giros: gs.length ? gs : ['otro'], giroN: txt(n.giro, 60),
       ciudad, ciudadSlug: slug(ciudad), frase: txt(n.dir.frase, 80) || txt(n.eslogan, 80) || txt(n.sobre, 80),
       sobre: txt(n.sobre, 300), portada: fotoSrc(n.portada, 1400), portadaMini: fotoSrc(n.portada, 800), horario: txt(n.horario, 80), telefono: n.telefono, moneda: txt(n.moneda, 4) || 'L',
       entrega: n.entrega === 'domicilio' ? 'A domicilio' : n.entrega === 'recoger' ? 'Para recoger' : 'A domicilio y para recoger',
       pagos: (n.pagos || []).map(p => txt(p, 20)).filter(Boolean).join(' · '), direccion: txt(n.direccion, 120),
-      productos: (c.info.productos || []).map(p => {
+      // Fuera del directorio: los productos que Vic ocultó en el Panel y los que no tienen precio (en la tienda del negocio siguen igual)
+      productos: (c.info.productos || []).filter(p => (c.ocultos || []).indexOf(String(p.id)) < 0).map(p => {
         const ps = p.vars ? Object.values(p.vars).map(v => num(v.p) || num(p.precio)) : [num(p.precio)];
         const desde = Math.min(...ps, num(p.precio)), max = Math.max(...ps, num(p.precio));
         return { nombre: bonito(txt(p.nombre, 90)), cat: txt(p.sub || p.categoria, 40), foto: fotoSrc(p.foto), precio: p.vars ? desde : num(p.precio), desde: !!p.vars && desde < max,
           desc: txt(p.descripcion || p.desc, 400), agotado: !!p.agotado, nuevo: !!p.nuevo && !p.agotado, stock: p.stock, esp: num(p.precioEsp) > 0 && num(p.minEsp) > 1 ? { p: num(p.precioEsp), m: num(p.minEsp) } : null };
-      })
+      }).filter(p => p.precio > 0)
     };
-  }).filter(t => t.ciudad).sort((a, b) => b.visitas - a.visitas || a.nombre.localeCompare(b.nombre, 'es'));
+  }).filter(t => t.ciudad).sort((a, b) => (b.destacada - a.destacada) || b.visitas - a.visitas || a.nombre.localeCompare(b.nombre, 'es')); // las destacadas primero
 }
 
 /* ---------- piezas de página ---------- */
@@ -194,8 +197,8 @@ const migas = l => `<nav class="migas" aria-label="Estás en">${l.map(([t, h]) =
 const iniciales = s => esc(txt(s, 40).split(' ').slice(0, 2).map(w => w[0] || '').join('').toUpperCase());
 function tarjeta(t) {
   const g = GIROS[t.giros[0]];
-  return `<article class="tarjeta" data-q="${esc((t.nombre + ' ' + t.giros.map(x => GIROS[x]).join(' ') + ' ' + t.giroN + ' ' + t.ciudad + ' ' + t.frase).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''))}" data-c="${esc(t.ciudadSlug)}">
-<a class="portada" href="/tiendas/${esc(t.slug)}/" tabindex="-1" aria-hidden="true">${t.portada ? `<img src="${esc(t.portadaMini || t.portada)}" alt="${esc(t.nombre)}" loading="lazy">` : `<span>${iniciales(t.nombre)}</span>`}</a>
+  return `<article class="tarjeta${t.destacada ? ' dest' : ''}" data-q="${esc((t.nombre + ' ' + t.giros.map(x => GIROS[x]).join(' ') + ' ' + t.giroN + ' ' + t.ciudad + ' ' + t.frase).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''))}" data-c="${esc(t.ciudadSlug)}">
+${t.destacada ? '<span class="dest-b">⭐ Destacada</span>' : ''}<a class="portada" href="/tiendas/${esc(t.slug)}/" tabindex="-1" aria-hidden="true">${t.portada ? `<img src="${esc(t.portadaMini || t.portada)}" alt="${esc(t.nombre)}" loading="lazy">` : `<span>${iniciales(t.nombre)}</span>`}</a>
 <div class="cuerpo"><h3><a href="/tiendas/${esc(t.slug)}/">${esc(t.nombre)}</a></h3><p class="meta">${esc(g)} · ${esc(t.ciudad)}</p>${t.frase ? `<p class="frase">${esc(t.frase)}</p>` : ''}<a class="btn" href="/tiendas/${esc(t.slug)}/">Ver tienda</a></div>
 </article>`;
 }
@@ -252,7 +255,7 @@ function generar(T) {
     ld: listaLd('Tiendas Catrachas', T),
     cuerpo: `${portada('Tiendas en línea de Honduras', 'Negocios catrachos con su tienda en línea. Mira el catálogo y haz tu pedido directo con el negocio, a domicilio o para recoger.', buscador)}
 <section class="cont">${chips([['Todos', '/tiendas/', true], ...girosCon.map(g => [GIROS[g], '/tiendas/' + slug(GIROS[g]) + '/'])])}
-<p class="cuenta">${T.length} ${T.length === 1 ? 'tienda' : 'tiendas'} · primero las más visitadas</p>
+<p class="cuenta">${T.length} ${T.length === 1 ? 'tienda' : 'tiendas'} · ${T.some(t => t.destacada) ? 'primero las destacadas y las más visitadas' : 'primero las más visitadas'}</p>
 ${rejilla(T)}
 <h2 class="tit">Preguntas frecuentes</h2>${faq(FAQ_DIR)}
 ${invita('¿Tienes un negocio?', 'Crea tu tienda en línea con Gestión de Negocio VM: catálogo, pedidos, inventario y caja en un solo programa. Y aparece aquí.')}</section>${FILTRO}` }));

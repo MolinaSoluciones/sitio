@@ -261,3 +261,7 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;background:url(/fondo.
 .prg-medida{margin-top:16px}.prg-medida p:last-child{margin-top:12px}
 .otros-prg{margin-top:24px;font-size:15px}
 @media (max-width:700px){.prg{grid-template-columns:1fr}.prg ul{columns:1}.prg .dos .btn{flex:1 1 200px}}
+
+/* Tiendas destacadas desde el Panel Molina */
+.tarjeta.dest{border:2px solid #e8b100;position:relative}
+.tarjeta .dest-b{position:absolute;top:10px;left:10px;z-index:2;font-size:11px;font-weight:800;padding:3px 9px;border-radius:999px;background:#ffcf33;color:#5a4300;box-shadow:0 2px 6px rgba(0,0,0,.12)}
