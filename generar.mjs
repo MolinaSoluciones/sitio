@@ -91,6 +91,8 @@ const fotoSrc = (f, ancho) => {
 const waLink = tel => { const d = String(tel || '').replace(/\D/g, ''); const n = d.length === 8 ? '504' + d : d; return n.length >= 11 ? 'https://wa.me/' + n : ''; };
 const idMedir = t => String(t.id).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 24);
 const linkTienda = (t, extra) => TIENDA_URL + '?tienda=' + encodeURIComponent(t.id) + '&src=catrachas' + (extra || '');
+// Enlace a la tienda que abre ese producto directamente (la tienda lee ?p=)
+const linkProd = (t, p) => linkTienda(t, p && p.id ? '&p=' + encodeURIComponent(p.id) : '');
 
 /* ---------- datos ---------- */
 async function leerTiendas() {
@@ -136,7 +138,7 @@ function preparar(crudas) {
       productos: (c.info.productos || []).filter(p => (c.ocultos || []).indexOf(String(p.id)) < 0).map(p => {
         const ps = p.vars ? Object.values(p.vars).map(v => num(v.p) || num(p.precio)) : [num(p.precio)];
         const desde = Math.min(...ps, num(p.precio)), max = Math.max(...ps, num(p.precio));
-        return { nombre: bonito(txt(p.nombre, 90)), cat: txt(p.sub || p.categoria, 40), foto: fotoSrc(p.foto), precio: p.vars ? desde : num(p.precio), desde: !!p.vars && desde < max,
+        return { id: String(p.id || ''), nombre: bonito(txt(p.nombre, 90)), cat: txt(p.sub || p.categoria, 40), foto: fotoSrc(p.foto), precio: p.vars ? desde : num(p.precio), desde: !!p.vars && desde < max,
           desc: txt(p.descripcion || p.desc, 400), agotado: !!p.agotado, nuevo: !!p.nuevo && !p.agotado, stock: p.stock, esp: num(p.precioEsp) > 0 && num(p.minEsp) > 1 ? { p: num(p.precioEsp), m: num(p.minEsp) } : null };
       }).filter(p => p.precio > 0)
     };
@@ -223,7 +225,7 @@ const FILTRO = `<script>
 const PAG_PROD = process.env.PAG_PROD !== '0'; // encendido desde 2026-11-21 (PAG_PROD=0 lo apaga)
 function producto(t, p) {
   const et = p.agotado ? '<span class="et out">Agotado</span>' : p.stock !== undefined ? `<span class="et">${esc(String(Math.floor(num(p.stock))))} disp.</span>` : '';
-  return `<a class="prod${p.agotado ? ' dis' : ''}" ${p.slug ? `href="/tiendas/${esc(t.slug)}/${esc(p.slug)}/"` : `href="${esc(linkTienda(t))}" data-ir="${idMedir(t)}"`}><div class="ph">${p.foto ? `<img src="${esc(p.foto)}" alt="${esc(p.nombre)}" loading="lazy">` : `<span>${iniciales(p.nombre)}</span>`}${p.nuevo ? '<span class="nw">Nuevo</span>' : ''}${et}</div>
+  return `<a class="prod${p.agotado ? ' dis' : ''}" ${p.slug ? `href="/tiendas/${esc(t.slug)}/${esc(p.slug)}/"` : `href="${esc(linkProd(t, p))}" data-ir="${idMedir(t)}"`}><div class="ph">${p.foto ? `<img src="${esc(p.foto)}" alt="${esc(p.nombre)}" loading="lazy">` : `<span>${iniciales(p.nombre)}</span>`}${p.nuevo ? '<span class="nw">Nuevo</span>' : ''}${et}</div>
 <div class="bd">${p.cat ? `<div class="cat">${esc(p.cat)}</div>` : ''}<div class="nm">${esc(p.nombre)}</div><div class="pr">${p.desde ? '<small>desde </small>' : ''}${esc(t.moneda)}&nbsp;${fmtN(p.precio)}</div>${p.esp ? `<div class="esp">${esc(t.moneda)}&nbsp;${fmtN(p.esp.p)} desde ${p.esp.m} piezas</div>` : ''}</div></a>`;
 }
 
@@ -323,7 +325,7 @@ ${ps.length ? `<h2 class="sub">Productos</h2><div class="prods">${ps.map(p => pr
 <div class="pp-d">${p.cat ? `<div class="cat">${esc(p.cat)}</div>` : ''}<h1>${esc(p.nombre)}</h1><p class="pp-pr">${p.desde ? '<small>desde </small>' : ''}${esc(t.moneda)}&nbsp;${fmtN(p.precio)}</p>
 <p class="meta">Lo vende <a href="/tiendas/${esc(t.slug)}/">${esc(t.nombre)}</a> · ${esc(gn)} en ${esc(donde)}</p>
 ${p.desc ? `<p class="sobre">${esc(p.desc)}</p>` : ''}
-<div class="acciones"><a class="btn grande" href="${esc(linkTienda(t))}" data-ir="${idMedir(t)}">${p.agotado ? 'Ver la tienda' : 'Pedir en la tienda'}</a>${wa ? `<a class="btn linea" href="${esc(wa)}" rel="nofollow noopener">Preguntar por WhatsApp</a>` : ''}</div></div></div>
+<div class="acciones"><a class="btn grande" href="${esc(linkProd(t, p))}" data-ir="${idMedir(t)}">${p.agotado ? 'Ver la tienda' : 'Pedir en la tienda'}</a>${wa ? `<a class="btn linea" href="${esc(wa)}" rel="nofollow noopener">Preguntar por WhatsApp</a>` : ''}</div></div></div>
 <dl class="datos">${filas.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
 ${otros.length ? `<h2 class="sub">Más de ${esc(t.nombre)}</h2><div class="prods">${otros.map(x => producto(t, x)).join('\n')}</div><p class="mas"><a class="btn linea" href="/tiendas/${esc(t.slug)}/">Ver toda la tienda</a></p>` : ''}
 <p class="hecho">Tienda creada con Gestión de Negocio VM · <a href="${esc(TIENDA_URL)}?src=catrachas">Crea la tuya</a></p></section>` }));
