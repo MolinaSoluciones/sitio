@@ -1,7 +1,7 @@
 name: Actualizar Tiendas Catrachas
 on:
   schedule:
-    - cron: '17,47 * * * *'   # cada 30 minutos
+    - cron: '17 */6 * * *'   # respaldo cada 6 horas: Supabase lo dispara cada 2 horas y a los 2 minutos de un cambio del directorio
   workflow_dispatch:
   push:
     branches: [main]
@@ -22,7 +22,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      # Lo que devolvió cada tienda la vuelta anterior: solo se piden al servidor las tiendas con huella nueva
+      - uses: actions/cache/restore@v4
+        with:
+          path: .cache-tiendas
+          key: tiendas-${{ github.run_id }}
+          restore-keys: tiendas-
       - run: node generar.mjs
+      - uses: actions/cache/save@v4
+        with:
+          path: .cache-tiendas
+          key: tiendas-${{ github.run_id }}
       # Aviso a Bing (IndexNow): se prepara antes de subir y se manda cuando el sitio ya está publicado. Si falla, el sitio se publica igual.
       - run: node indexnow.mjs preparar
         continue-on-error: true
