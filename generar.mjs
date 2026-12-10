@@ -6,6 +6,7 @@
 // llamada pública que usa la tienda en línea (por eso salen idénticos).
 import { writeFileSync, mkdirSync, readFileSync, existsSync, rmSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { leerCache, planificar, escribirCache } from './cache-tiendas.mjs';
 
 const SITIO = 'https://molinasoluciones.com';
 // Imágenes de portada del inicio (portadas/1.jpg, 2.jpg…): marcos ilustrados con el centro en blanco para el título
@@ -18,6 +19,7 @@ const SB = 'https://qvhtlezxjklhwlnvexje.supabase.co';
 // Llave pública (la misma que ya va en la app): no da acceso a ninguna tabla, solo a la función del directorio
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF2aHRsZXp4amtsaHdsbnZleGplIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTM0MDg2NTEsImV4cCI6MjEwODk4NDY1MX0.y95iOCUtPiT-KbMDKsbPtCGs1qXG_SWOL_2Vmsv5bZo';
 const SALIDA = process.env.SALIDA || 'publico';
+const CACHE = process.env.CACHE_TIENDAS || '.cache-tiendas/tiendas.json'; // lo de la vuelta anterior (el flujo de GitHub la guarda entre vueltas)
 const INDEXNOW = '21d0949c7c846b177b3718de1a323f00'; // llave pública de IndexNow: el sitio la publica en /<llave>.txt y avisa a Bing cuando cambia una página
 const MAX_PROD = 60;
 const WA = 'https://wa.me/50433130265'; // el mismo contacto que muestra la app
@@ -98,22 +100,34 @@ const linkProd = (t, p) => linkTienda(t, p && p.id ? '&p=' + encodeURIComponent(
 async function leerTiendas() {
   const i = process.argv.indexOf('--muestra');
   if (i > 0) return JSON.parse(readFileSync(process.argv[i + 1], 'utf8'));
-  // directorio_tiendas2 trae además lo que Vic marca en el Panel (destacada y productos ocultos) y ya no trae las tiendas ocultas; si no existe, se usa la anterior
+  // directorio_tiendas3 trae además la «huella» de cada tienda (cambia cuando cambia algo que sale en ella); la 2 trae lo que
+  // Vic marca en el Panel (destacada y productos ocultos) y ya no trae las tiendas ocultas; si no existen, se usa la anterior
   const rpc = fn => fetch(SB + '/rest/v1/rpc/' + fn, { method: 'POST', headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Content-Type': 'application/json' }, body: '{}' });
-  let r = await rpc('directorio_tiendas2'); if (r.status === 404) r = await rpc('directorio_tiendas');
+  let r = await rpc('directorio_tiendas3'); if (r.status === 404) r = await rpc('directorio_tiendas2'); if (r.status === 404) r = await rpc('directorio_tiendas');
   if (!r.ok) throw new Error('No se pudo leer la lista de tiendas: ' + r.status + ' ' + (await r.text()).slice(0, 200));
-  const lista = await r.json(), out = []; let fallas = 0;
+  // Solo se pide tiendaInfo de las tiendas con huella nueva; las demás salen de la caché de la vuelta anterior
+  const lista = await r.json(), out = [], resultados = {}; let fallas = 0;
+  const { pedir, reusar } = planificar(lista, leerCache(CACHE));
   for (const x of lista) {
-    try {
-      const q = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'tiendaInfo', data: { negocio: x.id } }) });
-      const j = await q.json();
-      if (j && j.ok && j.data && j.data.negocio && j.data.negocio.dir) out.push({ id: x.id, visitas: num(x.visitas), destacada: !!x.destacada, ocultos: String(x.ocultos || '').split(',').filter(Boolean), info: j.data });
-      // «ok: false» solo es normal cuando la tienda está cerrada o el enlace ya no existe; cualquier otro error es una falla del servidor
-      else if (!j || !j.ok) { const er = String((j && j.error) || 'sin respuesta'); if (!/^TIENDA_CERRADA\||Este enlace de tienda no es válido/.test(er)) { fallas++; console.error('Tienda ' + x.id + ' con error del servidor: ' + er.slice(0, 120)); } }
-    } catch (e) { fallas++; console.error('Tienda ' + x.id + ' omitida: ' + e.message); }
+    const id = String(x.id);
+    let info;
+    if (id in reusar) info = reusar[id];
+    else {
+      try {
+        const q = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'tiendaInfo', data: { negocio: x.id } }) });
+        const j = await q.json();
+        if (j && j.ok && j.data) info = j.data;
+        // «ok: false» solo es normal cuando la tienda está cerrada o el enlace ya no existe; cualquier otro error es una falla del servidor
+        else { const er = String((j && j.error) || 'sin respuesta'); if (/^TIENDA_CERRADA\||Este enlace de tienda no es válido/.test(er)) info = null; else { fallas++; console.error('Tienda ' + x.id + ' con error del servidor: ' + er.slice(0, 120)); continue; } }
+      } catch (e) { fallas++; console.error('Tienda ' + x.id + ' omitida: ' + e.message); continue; }
+      resultados[id] = info;
+    }
+    if (info && info.negocio && info.negocio.dir) out.push({ id: x.id, visitas: num(x.visitas), destacada: !!x.destacada, ocultos: String(x.ocultos || '').split(',').filter(Boolean), info });
   }
-  // Si el servidor falló con todas, o con la mitad o más, no se publica una página vacía o a medias: se conserva la anterior
+  console.log('Tiendas pedidas al servidor: ' + pedir.length + ' de ' + lista.length);
+  // Si el servidor falló con todas, o con la mitad o más, no se publica una página vacía o a medias: se conserva la anterior (y la caché)
   if (fallas && (!out.length || fallas * 2 >= lista.length)) throw new Error('El servidor falló con ' + fallas + ' de ' + lista.length + ' tiendas: no se actualiza la página');
+  escribirCache(CACHE, lista, Object.assign({}, reusar, resultados));
   return out;
 }
 
