@@ -19,6 +19,10 @@ const SB = 'https://qvhtlezxjklhwlnvexje.supabase.co';
 // Llave pública (la misma que ya va en la app): no da acceso a ninguna tabla, solo a la función del directorio
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF2aHRsZXp4amtsaHdsbnZleGplIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTM0MDg2NTEsImV4cCI6MjEwODk4NDY1MX0.y95iOCUtPiT-KbMDKsbPtCGs1qXG_SWOL_2Vmsv5bZo';
 const SALIDA = process.env.SALIDA || 'publico';
+// Eventos VM: los negocios de eventos y decoración publican su vitrina desde su app (Ajustes › Aparecer en Tiendas Catrachas).
+// La lista sale del Apps Script de Eventos VM (acción pública «vitrinas»: solo datos que el negocio eligió publicar).
+const EVENTOS_API = process.env.EVENTOS_API || 'https://script.google.com/macros/s/AKfycbzMyWo8Zhcm87ha6JT1dpdvwaW7mgQ3DnBhKnNmdCOQPh9PqTSBEuGN5oAKa0ymroq3/exec';
+const EVENTOS_URL = 'https://josevic504-bot.github.io/eventos/';
 const CACHE = process.env.CACHE_TIENDAS || '.cache-tiendas/tiendas.json'; // lo de la vuelta anterior (el flujo de GitHub la guarda entre vueltas)
 const INDEXNOW = '21d0949c7c846b177b3718de1a323f00'; // llave pública de IndexNow: el sitio la publica en /<llave>.txt y avisa a Bing cuando cambia una página
 const MAX_PROD = 60;
@@ -55,7 +59,7 @@ const GIROS = {
   carwash: 'Carwash', tecnologia: 'Tecnología y celulares', belleza: 'Salones de belleza', catalogo: 'Maquillaje y moda',
   panaderia: 'Panaderías y reposterías', servicios: 'Servicios', streaming: 'Streaming y suscripciones', compras: 'Compras en línea',
   recargas: 'Recargas de juegos', floristeria: 'Floristerías', manualidades: 'Manualidades y detalles', joyeria: 'Joyerías',
-  veterinaria: 'Veterinarias y mascotas', otro: 'Otros negocios'
+  veterinaria: 'Veterinarias y mascotas', eventos: 'Decoración y eventos', otro: 'Otros negocios'
 };
 
 // Páginas para dueños de negocio: «Programa de ventas e inventario para …» (mismo orden que NEGOCIOS, sin el último)
@@ -92,14 +96,44 @@ const fotoSrc = (f, ancho) => {
 };
 const waLink = tel => { const d = String(tel || '').replace(/\D/g, ''); const n = d.length === 8 ? '504' + d : d; return n.length >= 11 ? 'https://wa.me/' + n : ''; };
 const idMedir = t => String(t.id).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 24);
-const linkTienda = (t, extra) => TIENDA_URL + '?tienda=' + encodeURIComponent(t.id) + '&src=catrachas' + (extra || '');
+const linkTienda = (t, extra) => t.ev ? EVENTOS_URL + '?v=' + encodeURIComponent(t.ev) + '&src=catrachas' + (extra || '') : TIENDA_URL + '?tienda=' + encodeURIComponent(t.id) + '&src=catrachas' + (extra || '');
 // Enlace a la tienda que abre ese producto directamente (la tienda lee ?p=)
 const linkProd = (t, p) => linkTienda(t, p && p.id ? '&p=' + encodeURIComponent(p.id) : '');
 
 /* ---------- datos ---------- */
+// Fotos de las vitrinas de Eventos VM: llegan como imagen dentro del texto y se publican como archivos (páginas más livianas)
+const fotosEv = {};
+function fotoEv(f) {
+  const m = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(f || ''));
+  if (!m) return '';
+  const b = Buffer.from(m[2], 'base64'); if (!b.length || b.length > 600000) return '';
+  let h = 0; for (let k = 0; k < m[2].length; k += 7) h = (h * 31 + m[2].charCodeAt(k)) >>> 0;
+  const ruta = `/img/ev/${h.toString(36)}-${b.length.toString(36)}.${m[1] === 'jpeg' ? 'jpg' : m[1]}`;
+  fotosEv[ruta] = b; return SITIO + ruta;
+}
+async function leerEventos() {
+  try {
+    let lista;
+    if (process.env.EVENTOS_MUESTRA) lista = JSON.parse(readFileSync(process.env.EVENTOS_MUESTRA, 'utf8'));
+    else {
+      const r = await fetch(EVENTOS_API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ accion: 'vitrinas' }), redirect: 'follow' });
+      const j = await r.json(); if (!j || !j.ok || !Array.isArray(j.vitrinas)) throw new Error((j && j.msg) || 'respuesta sin vitrinas (¿falta instalar Vitrina.gs?)');
+      lista = j.vitrinas;
+    }
+    const out = lista.map(x => x.vitrina).filter(v => v && v.vid && v.neg && v.ciudad && (v.items || []).length).map(v => {
+      const items = v.items.map(i => ({ id: String(i.id), nombre: i.nombre, sub: i.cat, foto: fotoEv(i.foto), precio: num(i.precio) / 100, descripcion: i.desc, desdeEv: i.tipo === 'paq' }));
+      const portada = (items.find(i => i.desdeEv && i.foto) || items.find(i => i.foto) || {}).foto || '';
+      return { id: 'ev-' + v.vid, ev: v.vid, visitas: 0, destacada: false, ocultos: [],
+        info: { negocio: { nombre: v.neg, gid: 'eventos', giros: [], giro: 'Decoración y eventos', eslogan: v.eslogan, sobre: v.sobre, portada, telefono: v.tel, moneda: 'L', entrega: 'eventos', pagos: [], direccion: v.dir,
+          dir: { ciudad: v.ciudad, frase: v.frase } }, productos: items } };
+    });
+    console.log('Vitrinas de Eventos VM: ' + out.length);
+    return out;
+  } catch (e) { console.error('Vitrinas de Eventos VM omitidas: ' + e.message); return []; }
+}
 async function leerTiendas() {
   const i = process.argv.indexOf('--muestra');
-  if (i > 0) return JSON.parse(readFileSync(process.argv[i + 1], 'utf8'));
+  if (i > 0) return JSON.parse(readFileSync(process.argv[i + 1], 'utf8')).concat(process.env.EVENTOS_MUESTRA ? await leerEventos() : []);
   // directorio_tiendas3 trae además la «huella» de cada tienda (cambia cuando cambia algo que sale en ella); la 2 trae lo que
   // Vic marca en el Panel (destacada y productos ocultos) y ya no trae las tiendas ocultas; si no existen, se usa la anterior
   const rpc = fn => fetch(SB + '/rest/v1/rpc/' + fn, { method: 'POST', headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Content-Type': 'application/json' }, body: '{}' });
@@ -128,7 +162,7 @@ async function leerTiendas() {
   // Si el servidor falló con todas, o con la mitad o más, no se publica una página vacía o a medias: se conserva la anterior (y la caché)
   if (fallas && (!out.length || fallas * 2 >= lista.length)) throw new Error('El servidor falló con ' + fallas + ' de ' + lista.length + ' tiendas: no se actualiza la página');
   escribirCache(CACHE, lista, Object.assign({}, reusar, resultados));
-  return out;
+  return out.concat(await leerEventos());
 }
 
 function preparar(crudas) {
@@ -143,16 +177,16 @@ function preparar(crudas) {
     // Ciudad: siempre con la misma forma («SAN PEDRO SULA» y «san pedro sula» son la misma); si no tiene letras («...») cuenta como sin ciudad
     let ciudad = titulo(String(n.dir.ciudad || '').toLowerCase()); if (!slug(ciudad)) ciudad = 'Honduras'; // sin ciudad escrita (negocios nuevos): aparece como «Honduras» hasta que la escriba
     return {
-      id: String(c.id), visitas: c.visitas, destacada: !!c.destacada, slug: s, nombre: bonito(txt(n.nombre, 80)) || 'Tienda', mayoreo: /\bmayor(eo|ista|istas)?\b/i.test([n.nombre, n.dir.frase, n.eslogan, n.sobre].join(' ')), giros: gs.length ? gs : ['otro'], giroN: txt(n.giro, 60),
+      id: String(c.id), ev: c.ev || '', visitas: c.visitas, destacada: !!c.destacada, slug: s, nombre: bonito(txt(n.nombre, 80)) || 'Tienda', mayoreo: /\bmayor(eo|ista|istas)?\b/i.test([n.nombre, n.dir.frase, n.eslogan, n.sobre].join(' ')), giros: gs.length ? gs : ['otro'], giroN: txt(n.giro, 60),
       ciudad, ciudadSlug: slug(ciudad), frase: txt(n.dir.frase, 80) || txt(n.eslogan, 80) || txt(n.sobre, 80),
       sobre: txt(n.sobre, 300), portada: fotoSrc(n.portada, 1400), portadaMini: fotoSrc(n.portada, 800), horario: txt(n.horario, 80), telefono: n.telefono, moneda: txt(n.moneda, 4) || 'L',
-      entrega: n.entrega === 'domicilio' ? 'A domicilio' : n.entrega === 'recoger' ? 'Para recoger' : 'A domicilio y para recoger',
+      entrega: n.entrega === 'eventos' ? 'Montaje en el lugar de tu evento' : n.entrega === 'domicilio' ? 'A domicilio' : n.entrega === 'recoger' ? 'Para recoger' : 'A domicilio y para recoger',
       pagos: (n.pagos || []).map(p => txt(p, 20)).filter(Boolean).join(' · '), direccion: txt(n.direccion, 120),
       // Fuera del directorio: los productos que Vic ocultó en el Panel y los que no tienen precio (en la tienda del negocio siguen igual)
       productos: (c.info.productos || []).filter(p => (c.ocultos || []).indexOf(String(p.id)) < 0).map(p => {
         const ps = p.vars ? Object.values(p.vars).map(v => num(v.p) || num(p.precio)) : [num(p.precio)];
         const desde = Math.min(...ps, num(p.precio)), max = Math.max(...ps, num(p.precio));
-        return { id: String(p.id || ''), nombre: bonito(txt(p.nombre, 90)), cat: txt(p.sub || p.categoria, 40), foto: fotoSrc(p.foto), precio: p.vars ? desde : num(p.precio), desde: !!p.vars && desde < max,
+        return { id: String(p.id || ''), nombre: bonito(txt(p.nombre, 90)), cat: txt(p.sub || p.categoria, 40), foto: fotoSrc(p.foto), precio: p.vars ? desde : num(p.precio), desde: (!!p.vars && desde < max) || !!p.desdeEv,
           desc: txt(p.descripcion || p.desc, 400), agotado: !!p.agotado, nuevo: !!p.nuevo && !p.agotado, stock: p.stock, esp: num(p.precioEsp) > 0 && num(p.minEsp) > 1 ? { p: num(p.precioEsp), m: num(p.minEsp) } : null };
       }).filter(p => p.precio > 0)
     };
@@ -319,11 +353,11 @@ ${invita('¿Tienes un negocio en ' + n + '?', 'Crea tu tienda en línea y aparec
 <div class="portada-f">${t.portada ? `<img src="${esc(t.portada)}" alt="${esc(t.nombre)}" fetchpriority="high">` : `<span>${iniciales(t.nombre)}</span>`}</div>
 <h1>${esc(t.nombre)}</h1><p class="meta">${esc(gn)} · ${esc(t.ciudad)}</p>
 ${t.frase ? `<p class="intro">${esc(t.frase)}</p>` : ''}${t.sobre && t.sobre !== t.frase ? `<p class="sobre">${esc(t.sobre)}</p>` : ''}
-<div class="acciones"><a class="btn grande" href="${esc(linkTienda(t))}" data-ir="${idMedir(t)}">Entrar a la tienda</a>${wa ? `<a class="btn linea" href="${esc(wa)}" rel="nofollow noopener">Escribir por WhatsApp</a>` : ''}</div>
+<div class="acciones"><a class="btn grande" href="${esc(linkTienda(t))}" data-ir="${idMedir(t)}">${t.ev ? 'Ver servicios y cotizar' : 'Entrar a la tienda'}</a>${wa ? `<a class="btn linea" href="${esc(wa)}" rel="nofollow noopener">Escribir por WhatsApp</a>` : ''}</div>
 ${datos.length ? `<dl class="datos">${datos.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : ''}
-${ps.length ? `<h2 class="sub">Productos</h2><div class="prods">${ps.map(p => producto(t, p)).join('\n')}</div>${t.productos.length > ps.length ? `<p class="mas"><a class="btn linea" href="${esc(linkTienda(t))}" data-ir="${idMedir(t)}">Ver los ${t.productos.length} productos en la tienda</a></p>` : ''}` : ''}
+${ps.length ? `<h2 class="sub">${t.ev ? 'Servicios y paquetes' : 'Productos'}</h2><div class="prods">${ps.map(p => producto(t, p)).join('\n')}</div>${t.productos.length > ps.length ? `<p class="mas"><a class="btn linea" href="${esc(linkTienda(t))}" data-ir="${idMedir(t)}">Ver ${t.ev ? 'todos los servicios' : 'los ' + t.productos.length + ' productos en la tienda'}</a></p>` : ''}` : ''}
 <div class="caja-l"><h2>Más en ${esc(t.ciudad)}</h2><a href="/tiendas/${gs}/${esc(t.ciudadSlug)}/">${esc(gn)} en ${esc(t.ciudad)}</a><a href="/tiendas/en/${esc(t.ciudadSlug)}/">Todas las tiendas de ${esc(t.ciudad)}</a></div>
-<p class="hecho">Tienda creada con Gestión de Negocio VM · <a href="${esc(TIENDA_URL)}?src=catrachas">Crea la tuya</a></p></section>` }));
+${t.ev ? `<p class="hecho">Vitrina creada con Eventos VM · <a href="${esc(EVENTOS_URL)}?src=catrachas">Conócelo</a></p>` : `<p class="hecho">Tienda creada con Gestión de Negocio VM · <a href="${esc(TIENDA_URL)}?src=catrachas">Crea la tuya</a></p>`}</section>` }));
     urls.push(`/tiendas/${t.slug}/`);
     ps.filter(p => p.slug).forEach(p => {
       const ruta = `/tiendas/${t.slug}/${p.slug}/`, precio = `${t.moneda} ${fmtN(p.precio)}`, donde = t.ciudad !== 'Honduras' ? t.ciudad : 'Honduras';
@@ -339,10 +373,10 @@ ${ps.length ? `<h2 class="sub">Productos</h2><div class="prods">${ps.map(p => pr
 <div class="pp-d">${p.cat ? `<div class="cat">${esc(p.cat)}</div>` : ''}<h1>${esc(p.nombre)}</h1><p class="pp-pr">${p.desde ? '<small>desde </small>' : ''}${esc(t.moneda)}&nbsp;${fmtN(p.precio)}</p>
 <p class="meta">Lo vende <a href="/tiendas/${esc(t.slug)}/">${esc(t.nombre)}</a> · ${esc(gn)} en ${esc(donde)}</p>
 ${p.desc ? `<p class="sobre">${esc(p.desc)}</p>` : ''}
-<div class="acciones"><a class="btn grande" href="${esc(linkProd(t, p))}" data-ir="${idMedir(t)}">${p.agotado ? 'Ver la tienda' : 'Pedir en la tienda'}</a>${wa ? `<a class="btn linea" href="${esc(wa)}" rel="nofollow noopener">Preguntar por WhatsApp</a>` : ''}</div></div></div>
+<div class="acciones"><a class="btn grande" href="${esc(linkProd(t, p))}" data-ir="${idMedir(t)}">${t.ev ? 'Pedir cotización' : p.agotado ? 'Ver la tienda' : 'Pedir en la tienda'}</a>${wa ? `<a class="btn linea" href="${esc(wa)}" rel="nofollow noopener">Preguntar por WhatsApp</a>` : ''}</div></div></div>
 <dl class="datos">${filas.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
 ${otros.length ? `<h2 class="sub">Más de ${esc(t.nombre)}</h2><div class="prods">${otros.map(x => producto(t, x)).join('\n')}</div><p class="mas"><a class="btn linea" href="/tiendas/${esc(t.slug)}/">Ver toda la tienda</a></p>` : ''}
-<p class="hecho">Tienda creada con Gestión de Negocio VM · <a href="${esc(TIENDA_URL)}?src=catrachas">Crea la tuya</a></p></section>` }));
+${t.ev ? `<p class="hecho">Vitrina creada con Eventos VM · <a href="${esc(EVENTOS_URL)}?src=catrachas">Conócelo</a></p>` : `<p class="hecho">Tienda creada con Gestión de Negocio VM · <a href="${esc(TIENDA_URL)}?src=catrachas">Crea la tuya</a></p>`}</section>` }));
       if (!p.canon) urls.push(ruta); // las repetidas no van al mapa del sitio
     });
   });
@@ -930,5 +964,5 @@ const crudas = await leerTiendas();
 const T = preparar(crudas);
 const n = generar(T);
 rmSync(SALIDA, { recursive: true, force: true });
-for (const [ruta, html] of Object.entries(archivos)) { const f = join(SALIDA, ruta); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, html); }
+for (const [ruta, html] of Object.entries({ ...archivos, ...fotosEv })) { const f = join(SALIDA, ruta); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, html); }
 console.log(`Tiendas: ${T.length} · páginas: ${n} · archivos: ${Object.keys(archivos).length}`);
