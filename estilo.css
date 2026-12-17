@@ -265,3 +265,16 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;background:url(/fondo.
 /* Tiendas destacadas desde el Panel Molina */
 .tarjeta.dest{border:2px solid #e8b100;position:relative}
 .tarjeta .dest-b{position:absolute;top:10px;left:10px;z-index:2;font-size:11px;font-weight:800;padding:3px 9px;border-radius:999px;background:#ffcf33;color:#5a4300;box-shadow:0 2px 6px rgba(0,0,0,.12)}
+/* Reseñas de compradores */
+.estr{position:relative;display:inline-block;color:#E4D8CC;letter-spacing:1px;line-height:1;white-space:nowrap;font-size:16px}
+.estr>span{position:absolute;left:0;top:0;overflow:hidden;color:#D99A1C}
+.lres{display:flex;align-items:center;gap:6px;margin:0;font-size:14px}.lres>span:last-child{color:var(--gris);font-size:13px}.lres a{font-size:14px}
+.ficha .lres{margin-top:8px;font-size:16px}
+.res-top{display:flex;gap:20px;align-items:center;background:#fff;border:1px solid var(--linea);border-radius:16px;padding:16px;margin-top:10px}
+.res-n{text-align:center;flex:none}.res-n b{display:block;font-family:'Playfair Display',serif;font-size:42px;line-height:1.1;color:var(--vino)}.res-n small{display:block;color:var(--gris);font-size:12px;margin-top:4px}
+.res-b{flex:1;font-size:12px;color:var(--gris)}.res-b div{display:flex;align-items:center;gap:8px;line-height:1.7}.res-b i{flex:1;height:7px;border-radius:9px;background:#F1E8DD;overflow:hidden}.res-b u{display:block;height:100%;background:#D99A1C;border-radius:9px}.res-b span:first-child{width:26px}.res-b span:last-child{min-width:12px;text-align:right}
+.res-l{display:grid;gap:10px;margin-top:12px}.res{background:#fff;border:1px solid var(--linea);border-radius:16px;padding:14px 16px}
+.res-h{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.res-h small{margin-left:auto;color:var(--gris);font-size:12px}.res p{margin:8px 0 0;font-size:15px;overflow-wrap:anywhere}
+.res-v{margin-top:4px;font-size:12px;font-weight:600;color:#2F6B3A}
+.res-r{margin-top:10px;background:var(--rosa);border-radius:12px;padding:10px 12px;font-size:14px;overflow-wrap:anywhere}.res-r b{display:block;font-size:12px;color:var(--vino)}
+.res-nota{font-size:12px;color:var(--gris);margin:10px 0 0}

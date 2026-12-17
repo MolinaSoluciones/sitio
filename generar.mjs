@@ -148,7 +148,7 @@ async function leerTiendas() {
     if (id in reusar) info = reusar[id];
     else {
       try {
-        const q = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'tiendaInfo', data: { negocio: x.id } }) });
+        const q = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'tiendaInfo', data: { negocio: x.id, res: 1 } }) });
         const j = await q.json();
         if (j && j.ok && j.data) info = j.data;
         // «ok: false» solo es normal cuando la tienda está cerrada o el enlace ya no existe; cualquier otro error es una falla del servidor
@@ -165,6 +165,12 @@ async function leerTiendas() {
   return out.concat(await leerEventos());
 }
 
+// Reseñas que manda el servidor: { n, prom, cu: [cuántas de 1 a 5], l: [{ n, q, f, c, r }] }. Sin reseñas (o si el negocio no las usa) = null
+function resenasDe(r) {
+  if (!r || !(num(r.n) > 0) || !Array.isArray(r.l)) return null;
+  const cu = [0, 1, 2, 3, 4].map(i => Math.max(0, num((r.cu || [])[i])));
+  return { n: num(r.n), prom: Math.min(5, Math.max(1, num(r.prom))), cu, l: r.l.slice(0, 30).map(x => ({ n: Math.min(5, Math.max(1, Math.round(num(x.n)))), q: txt(x.q, 30) || 'Cliente', f: String(x.f || ''), c: txt(x.c, 400), r: txt(x.r, 300) })) };
+}
 function preparar(crudas) {
   const reservados = new Set(['en', ...Object.values(GIROS).map(slug)]), usados = new Set();
   // La dirección de cada tienda se reparte siempre en el mismo orden (por código, o sea por antigüedad): dos tiendas con el
@@ -178,7 +184,7 @@ function preparar(crudas) {
     let ciudad = titulo(String(n.dir.ciudad || '').toLowerCase()); if (!slug(ciudad)) ciudad = 'Honduras'; // sin ciudad escrita (negocios nuevos): aparece como «Honduras» hasta que la escriba
     return {
       id: String(c.id), ev: c.ev || '', visitas: c.visitas, destacada: !!c.destacada, slug: s, nombre: bonito(txt(n.nombre, 80)) || 'Tienda', mayoreo: /\bmayor(eo|ista|istas)?\b/i.test([n.nombre, n.dir.frase, n.eslogan, n.sobre].join(' ')), giros: gs.length ? gs : ['otro'], giroN: txt(n.giro, 60),
-      ciudad, ciudadSlug: slug(ciudad), frase: txt(n.dir.frase, 80) || txt(n.eslogan, 80) || txt(n.sobre, 80),
+      res: resenasDe(c.info.resenas), ciudad, ciudadSlug: slug(ciudad), frase: txt(n.dir.frase, 80) || txt(n.eslogan, 80) || txt(n.sobre, 80),
       sobre: txt(n.sobre, 300), portada: fotoSrc(n.portada, 1400), portadaMini: fotoSrc(n.portada, 800), horario: txt(n.horario, 80), telefono: n.telefono, moneda: txt(n.moneda, 4) || 'L',
       entrega: n.entrega === 'eventos' ? 'Montaje en el lugar de tu evento' : n.entrega === 'domicilio' ? 'A domicilio' : n.entrega === 'recoger' ? 'Para recoger' : 'A domicilio y para recoger',
       pagos: (n.pagos || []).map(p => txt(p, 20)).filter(Boolean).join(' · '), direccion: txt(n.direccion, 120),
@@ -245,11 +251,21 @@ ${medir ? `<script>window.tcPagina = ${JSON.stringify(String(medir).slice(0, 30)
 }
 const migas = l => `<nav class="migas" aria-label="Estás en">${l.map(([t, h]) => h ? `<a href="${esc(h)}">${esc(t)}</a>` : `<span>${esc(t)}</span>`).join(' › ')}</nav>`;
 const iniciales = s => esc(txt(s, 40).split(' ').slice(0, 2).map(w => w[0] || '').join('').toUpperCase());
+// Reseñas de compradores (las que deja quien compró; ver «resenasPub_» en Codigo.gs). Sin reseñas, la tienda se ve como siempre
+const ESTR = n => `<span class="estr" role="img" aria-label="${fmt1(n)} de 5 estrellas"><span style="width:${Math.round(n * 20)}%">★★★★★</span>★★★★★</span>`;
+const fmt1 = n => (Math.round(n * 10) / 10).toFixed(n % 1 ? 1 : 0);
+const nRes = n => n + (n === 1 ? ' reseña' : ' reseñas');
+const fechaRes = f => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(f); return m ? `${Number(m[3])} ${['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'][m[2] - 1]} ${m[1]}` : ''; };
+const lineaRes = (t, ir) => !t.res ? '' : `<p class="lres">${ESTR(t.res.prom)}<b>${t.res.prom.toFixed(1)}</b>${ir ? `<a href="#resenas">${nRes(t.res.n)}</a>` : `<span>${nRes(t.res.n)}</span>`}</p>`;
+const bloqueRes = t => !t.res ? '' : `<h2 class="sub" id="resenas">Lo que dicen sus clientes</h2>
+<div class="res-top"><div class="res-n"><b>${t.res.prom.toFixed(1)}</b>${ESTR(t.res.prom)}<small>${nRes(t.res.n)}</small></div><div class="res-b">${[5, 4, 3, 2, 1].map(k => `<div><span>${k} ★</span><i><u style="width:${Math.round(t.res.cu[k - 1] / t.res.n * 100)}%"></u></i><span>${t.res.cu[k - 1]}</span></div>`).join('')}</div></div>
+<div class="res-l">${t.res.l.map(x => `<article class="res"><div class="res-h"><b>${esc(x.q)}</b>${ESTR(x.n)}<small>${esc(fechaRes(x.f))}</small></div><div class="res-v">✓ Compra verificada</div>${x.c ? `<p>${esc(x.c)}</p>` : ''}${x.r ? `<div class="res-r"><b>Respuesta de ${esc(t.nombre)}</b>${esc(x.r)}</div>` : ''}</article>`).join('\n')}</div>
+<p class="res-nota">Solo opina quien compró en la tienda. El negocio puede responder, pero no borrar una reseña.</p>`;
 function tarjeta(t) {
   const g = GIROS[t.giros[0]];
   return `<article class="tarjeta${t.destacada ? ' dest' : ''}" data-q="${esc((t.nombre + ' ' + t.giros.map(x => GIROS[x]).join(' ') + ' ' + t.giroN + ' ' + t.ciudad + ' ' + t.frase).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''))}" data-c="${esc(t.ciudadSlug)}">
 ${t.destacada ? '<span class="dest-b">⭐ Destacada</span>' : ''}<a class="portada" href="/tiendas/${esc(t.slug)}/" tabindex="-1" aria-hidden="true">${t.portada ? `<img src="${esc(t.portadaMini || t.portada)}" alt="${esc(t.nombre)}" loading="lazy">` : `<span>${iniciales(t.nombre)}</span>`}</a>
-<div class="cuerpo"><h3><a href="/tiendas/${esc(t.slug)}/">${esc(t.nombre)}</a></h3><p class="meta">${esc(g)} · ${esc(t.ciudad)}</p>${t.frase ? `<p class="frase">${esc(t.frase)}</p>` : ''}<a class="btn" href="/tiendas/${esc(t.slug)}/">Ver tienda</a></div>
+<div class="cuerpo"><h3><a href="/tiendas/${esc(t.slug)}/">${esc(t.nombre)}</a></h3><p class="meta">${esc(g)} · ${esc(t.ciudad)}</p>${lineaRes(t)}${t.frase ? `<p class="frase">${esc(t.frase)}</p>` : ''}<a class="btn" href="/tiendas/${esc(t.slug)}/">Ver tienda</a></div>
 </article>`;
 }
 const rejilla = l => l.length ? `<div class="rejilla" id="lista">${l.map(tarjeta).join('\n')}</div><p class="vacio" id="nada" hidden>No encontramos tiendas con esa búsqueda.</p>` : `<p class="vacio">Pronto verás aquí las primeras tiendas.</p>`;
@@ -351,11 +367,12 @@ ${invita('¿Tienes un negocio en ' + n + '?', 'Crea tu tienda en línea y aparec
         address: { '@type': 'PostalAddress', ...(t.ciudad !== 'Honduras' ? { addressLocality: t.ciudad } : {}), addressCountry: 'HN', ...(t.direccion ? { streetAddress: t.direccion } : {}) } },
       cuerpo: `<section class="cont ficha">${migas([['Tiendas', '/tiendas/'], [gn, `/tiendas/${gs}/`], [t.ciudad, `/tiendas/${gs}/${t.ciudadSlug}/`]])}
 <div class="portada-f">${t.portada ? `<img src="${esc(t.portada)}" alt="${esc(t.nombre)}" fetchpriority="high">` : `<span>${iniciales(t.nombre)}</span>`}</div>
-<h1>${esc(t.nombre)}</h1><p class="meta">${esc(gn)} · ${esc(t.ciudad)}</p>
+<h1>${esc(t.nombre)}</h1><p class="meta">${esc(gn)} · ${esc(t.ciudad)}</p>${lineaRes(t, true)}
 ${t.frase ? `<p class="intro">${esc(t.frase)}</p>` : ''}${t.sobre && t.sobre !== t.frase ? `<p class="sobre">${esc(t.sobre)}</p>` : ''}
 <div class="acciones"><a class="btn grande" href="${esc(linkTienda(t))}" data-ir="${idMedir(t)}">${t.ev ? 'Ver servicios y cotizar' : 'Entrar a la tienda'}</a>${wa ? `<a class="btn linea" href="${esc(wa)}" rel="nofollow noopener">Escribir por WhatsApp</a>` : ''}</div>
 ${datos.length ? `<dl class="datos">${datos.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : ''}
 ${ps.length ? `<h2 class="sub">${t.ev ? 'Servicios y paquetes' : 'Productos'}</h2><div class="prods">${ps.map(p => producto(t, p)).join('\n')}</div>${t.productos.length > ps.length ? `<p class="mas"><a class="btn linea" href="${esc(linkTienda(t))}" data-ir="${idMedir(t)}">Ver ${t.ev ? 'todos los servicios' : 'los ' + t.productos.length + ' productos en la tienda'}</a></p>` : ''}` : ''}
+${bloqueRes(t)}
 <div class="caja-l"><h2>Más en ${esc(t.ciudad)}</h2><a href="/tiendas/${gs}/${esc(t.ciudadSlug)}/">${esc(gn)} en ${esc(t.ciudad)}</a><a href="/tiendas/en/${esc(t.ciudadSlug)}/">Todas las tiendas de ${esc(t.ciudad)}</a></div>
 ${t.ev ? `<p class="hecho">Vitrina creada con Eventos VM · <a href="${esc(EVENTOS_URL)}?src=catrachas">Conócelo</a></p>` : `<p class="hecho">Tienda creada con Gestión de Negocio VM · <a href="${esc(TIENDA_URL)}?src=catrachas">Crea la tuya</a></p>`}</section>` }));
     urls.push(`/tiendas/${t.slug}/`);
