@@ -165,6 +165,24 @@ async function leerTiendas() {
   return out.concat(await leerEventos());
 }
 
+// Reseñas del programa: las que el cliente autorizó y Vic publicó desde el Panel (opiniones_programa en Supabase). Sin ninguna, el bloque no sale.
+// Para verlas en local: node generar.mjs --muestra m.json --opiniones o.json
+async function leerOpiniones() {
+  const i = process.argv.indexOf('--opiniones');
+  try {
+    let l = [];
+    if (i > 0) l = JSON.parse(readFileSync(process.argv[i + 1], 'utf8'));
+    else if (!process.argv.includes('--muestra')) {
+      const q = await fetch(SB + '/rest/v1/rpc/opiniones_programa', { method: 'POST', headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Content-Type': 'application/json' }, body: '{}' });
+      if (!q.ok) throw new Error(String(q.status)); l = await q.json();
+    }
+    const out = (Array.isArray(l) ? l : []).map(x => ({ n: Math.min(5, Math.max(1, Math.round(num(x.estrellas)))), b: txt(x.texto, 300), q: txt(x.nombre, 40), neg: bonito(txt(x.negocio, 60)), sub: [txt(x.giro, 60), txt(x.ciudad, 40)].filter(Boolean).join(' · ') })).filter(x => x.b && x.neg);
+    console.log('Reseñas del programa: ' + out.length); return out;
+  } catch (e) { console.error('Reseñas del programa omitidas: ' + e.message); return []; }
+}
+const bloqueOpin = l => !l.length ? '' : `<h2 class="tit" id="opiniones">Lo que dicen los negocios que lo usan</h2><div class="ops">${l.map(x => `<article class="op">${ESTR(x.n)}<p>«${esc(x.b)}»</p><div><b>${esc(x.q)}</b><span>${esc(x.neg)}</span><small>${esc(x.sub)}</small></div></article>`).join('')}</div>
+<p class="res-nota">Son clientes del programa que dieron permiso de publicar su opinión. Mostramos una selección.</p>
+`;
 // Reseñas que manda el servidor: { n, prom, cu: [cuántas de 1 a 5], l: [{ n, q, f, c, r }] }. Sin reseñas (o si el negocio no las usa) = null
 function resenasDe(r) {
   if (!r || !(num(r.n) > 0) || !Array.isArray(r.l)) return null;
@@ -884,7 +902,7 @@ ${invita('¿Y si se llenara sola?', 'Con Gestión de Negocio VM cada venta actua
     cuerpo: `<section class="hero"><h1>Un programa hecho para tu tipo de negocio</h1><p>Ventas, inventario, caja y cuentas por cobrar desde tu celular, con tu tienda en línea para aparecer en Tiendas Catrachas.</p><p class="dos"><a class="btn oro" href="${prob}">Probar gratis 7 días</a> <a class="btn linea claro" href="${WA}" rel="noopener">Escríbenos por WhatsApp</a></p></section>
 <section class="cont"><h2 class="tit">¿Qué tipo de negocio tienes?</h2><div class="negocios">${PARA.map((pn, k) => `<a class="neg" href="/programa/${slug(pn)}/"><h3>${esc(NEGOCIOS[k][0])}</h3><p>${esc(NEGOCIOS[k][1])}</p></a>`).join('')}</div>
 <h2 class="tit">Lo que trae para todos</h2><div class="todos">${COMUN.map(([n, d]) => `<div class="pto"><h3>${esc(n)}</h3><p>${esc(d)}</p></div>`).join('')}</div>
-<h2 class="tit">Guías</h2><div class="negocios">${GUIAS.map(g => `<a class="neg" href="/guias/${g.s}/"><h3>${esc(g.t)}</h3><p>${esc(g.d)}</p></a>`).join('')}</div>
+${bloqueOpin(OPIN)}<h2 class="tit">Guías</h2><div class="negocios">${GUIAS.map(g => `<a class="neg" href="/guias/${g.s}/"><h3>${esc(g.t)}</h3><p>${esc(g.d)}</p></a>`).join('')}</div>
 ${PL_LISTAS.length ? `<h2 class="tit">Plantillas gratis</h2>${plTarjetas()}` : ''}
 <p class="otros-prg">¿Buscas facturación SAR, un sistema para salón, eventos o auditoría interna? <a href="/programas/">Mira todos nuestros programas</a></p>
 ${invita('Empieza hoy', 'Crea tu cuenta, elige tu tipo de negocio y prueba el programa 7 días.')}</section>` }));
@@ -977,6 +995,7 @@ ${T.length > top.length ? `<p class="mas"><a class="btn linea" href="/tiendas/">
   return urls.length;
 }
 
+const OPIN = await leerOpiniones();
 const crudas = await leerTiendas();
 const T = preparar(crudas);
 const n = generar(T);
